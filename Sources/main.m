@@ -34,12 +34,12 @@ typedef struct {
     IOHIDDeviceRef device;
     bool receiver, bolt, notificationsEnabled, announced;
     NSInteger pairingCount;
-    uint64_t nextSync, receiverSync;
+    uint64_t nextSync;
     Mouse mice[7]; // 0 is a direct Bluetooth connection, 1–6 are receiver slots.
     uint8_t input[64];
 }
 @property (weak) GestureApp *owner;
-- (void)refresh;
+- (void)start;
 - (void)refreshWheelDirections;
 - (void)readReport:(const uint8_t *)bytes length:(CFIndex)length reportID:(uint32_t)reportID;
 - (void)closeRestoringButton:(BOOL)restore closeDevice:(BOOL)closeDevice;
@@ -49,19 +49,15 @@ static uint16_t be16(const uint8_t *bytes) {
     return ((uint16_t)bytes[0] << 8) | bytes[1];
 }
 
-static bool isMaster(uint16_t pid) {
+static NSString *modelName(uint16_t pid) {
     switch (pid) {
         case 0xB023: case 0xB028: case 0x4082:
+            return @"MX Master 3";
         case 0xB034: case 0xB035: case 0xB043: case 0xB044:
-            return true;
+            return @"MX Master 3S";
         default:
-            return false;
+            return nil;
     }
-}
-
-static NSString *modelName(uint16_t pid) {
-    return pid == 0xB034 || pid == 0xB035 || pid == 0xB043 || pid == 0xB044
-        ? @"MX Master 3S" : @"MX Master 3";
 }
 
 static long numberProperty(IOHIDDeviceRef device, CFStringRef key) {
@@ -148,8 +144,11 @@ static void inputReport(void *context, IOReturn result, __unused void *sender, _
 
 - (void)probe:(unsigned)slot {
     Mouse *mouse = &mice[slot];
+    if (!mouse->online) return;
     mouse->gesture = (Gesture){0};
-    [self startButtonSyncForSlot:slot];
+    mouse->active = false;
+    mouse->buttonSync = ++nextSync;
+    [self syncButtonForSlot:slot attempt:1];
     [self startWheelSyncForSlot:slot];
 }
 
@@ -170,8 +169,7 @@ static void inputReport(void *context, IOReturn result, __unused void *sender, _
     uint64_t sync = mice[slot].buttonSync;
     [self requestButtonStateForSlot:slot];
 
-    // Receivers can drop requests while the mouse is waking up. Keep resending
-    // the first unfinished step until diversion and reconnect status are set up.
+    // The mouse can drop requests while waking. Retry the first unfinished step.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         Mouse *mouse = &mice[slot];
         if (!device || mouse->buttonSync != sync || !mouse->online ||
@@ -186,14 +184,6 @@ static void inputReport(void *context, IOReturn result, __unused void *sender, _
             }
         }
     });
-}
-
-- (void)startButtonSyncForSlot:(unsigned)slot {
-    Mouse *mouse = &mice[slot];
-    if (!mouse->online) return;
-    mouse->active = false;
-    mouse->buttonSync = ++nextSync;
-    [self syncButtonForSlot:slot attempt:1];
 }
 
 - (void)requestWheelStateForSlot:(unsigned)slot {
@@ -212,8 +202,6 @@ static void inputReport(void *context, IOReturn result, __unused void *sender, _
     uint64_t sync = mouse->wheelSync;
     [self requestWheelStateForSlot:slot];
 
-    // Bolt can drop requests while the mouse is waking up. Resume at the first
-    // unfinished step, even if the gesture button has already connected.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         if (!device || mice[slot].wheelSync != sync) return;
         if (attempt < 5) {
@@ -246,17 +234,14 @@ static void inputReport(void *context, IOReturn result, __unused void *sender, _
 }
 
 - (void)syncReceiverAttempt:(unsigned)attempt {
-    uint64_t sync = receiverSync;
     [self requestReceiverState];
 
-    // Receivers can drop HID++ register commands right after USB enumeration or wake.
-    // Retry until wireless notifications are confirmed on and pairing count is known.
+    // Register commands can be lost during USB enumeration or wake.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-        if (!device || receiverSync != sync || announced) return;
+        if (!device || announced) return;
         if (attempt < 10) {
             [self syncReceiverAttempt:attempt + 1];
         } else {
-            receiverSync = 0;
             os_log_error(OS_LOG_DEFAULT, "Timed out initializing %{public}s receiver (notifications=%{public}d, pairingCount=%{public}ld)",
                          bolt ? "Bolt" : "Unifying", notificationsEnabled, (long)pairingCount);
             if (!notificationsEnabled) {
@@ -267,23 +252,15 @@ static void inputReport(void *context, IOReturn result, __unused void *sender, _
     });
 }
 
-- (void)refresh {
-    if (!receiver) {
-        [self probe:0];
-        return;
-    }
-
-    notificationsEnabled = false;
-    announced = false;
-    pairingCount = -1;
-    receiverSync = ++nextSync;
-    [self syncReceiverAttempt:1];
+- (void)start {
+    IOHIDDeviceRegisterInputReportCallback(device, input, sizeof(input), inputReport, (__bridge void *)self);
+    if (receiver) [self syncReceiverAttempt:1];
+    else [self probe:0];
 }
 
 - (void)announceSlots {
     if (!device || announced) return;
     announced = true;
-    receiverSync = 0;
     [self send:shortReport to:host feature:0x80 function:0x02 p0:0x02 p1:0 p2:0];
     if (pairingCount == 0) return;
 
@@ -301,7 +278,7 @@ static void inputReport(void *context, IOReturn result, __unused void *sender, _
     bool changed = mouse->pid != pid;
     if (changed || !online) *mouse = (Mouse){.pid = pid};
     if (fromLink) mouse->linkReported = true;
-    mouse->online = online && isMaster(pid);
+    mouse->online = online && modelName(pid);
     if (mouse->online && (fromLink || changed || !mouse->active)) [self probe:slot];
     [self.owner updateStatus];
 }
@@ -316,67 +293,85 @@ static void inputReport(void *context, IOReturn result, __unused void *sender, _
                                    p0:gestureCID >> 8 p1:(uint8_t)gestureCID p2:flags] && enabled;
 }
 
+- (void)handleWheelFunction:(uint8_t)function params:(const uint8_t *)params slot:(unsigned)slot {
+    Mouse *mouse = &mice[slot];
+    if (function == softwareID && mouse->wheelSync && !mouse->wheelCapabilitiesKnown) {
+        mouse->wheelCapabilitiesKnown = true;
+        mouse->canReverseWheel = (params[1] & wheelCanInvert) != 0;
+        if (mouse->canReverseWheel) [self requestWheelStateForSlot:slot];
+        else mouse->wheelSync = 0;
+        return;
+    }
+
+    bool writeReply = function == (0x20 | softwareID);
+    if (!mouse->canReverseWheel || (!writeReply && function != (0x10 | softwareID))) return;
+    mouse->wheelDirectionKnown = (params[0] & wheelDiverted) == 0;
+    mouse->wheelReversed = (params[0] & wheelInverted) != 0;
+    [self.owner updateStatus];
+
+    NSNumber *selection = [NSUserDefaults.standardUserDefaults objectForKey:reverseScrollKey];
+    if (!selection || !mouse->wheelDirectionKnown || selection.boolValue == mouse->wheelReversed) {
+        mouse->wheelSync = 0;
+    } else if (writeReply) {
+        // A write from a previous toggle can arrive after a newer read.
+        if (!mouse->wheelSync) [self startWheelSyncForSlot:slot];
+    } else if (mouse->wheelSync) {
+        [self send:longReport to:receiver ? (uint8_t)slot : host feature:mouse->wheel function:0x20 | softwareID
+               p0:params[0] ^ wheelInverted p1:params[1] p2:params[2]];
+    }
+}
+
+- (void)receiverFeature:(uint8_t)feature function:(uint8_t)function params:(const uint8_t *)params
+             reportID:(uint32_t)reportID {
+    if (function == 0 && (feature == 0x81 || feature == 0x80)) {
+        if (feature == 0x81 && !(params[1] & 1)) {
+            [self send:shortReport to:host feature:0x80 function:0 p0:params[0] p1:params[1] | 1 p2:params[2]];
+            return;
+        }
+        if (notificationsEnabled) return;
+        notificationsEnabled = true;
+        if (pairingCount < 0) [self requestReceiverState];
+        else [self announceSlots];
+    } else if (feature == 0x81 && function == 0x02) {
+        bool hadCount = pairingCount >= 0;
+        pairingCount = params[1];
+        if (!hadCount) {
+            os_log(OS_LOG_DEFAULT, "%{public}s receiver reports %{public}ld paired device(s)",
+                   bolt ? "Bolt" : "Unifying", (long)pairingCount);
+            [self.owner updateStatus];
+        }
+        if (notificationsEnabled) [self announceSlots];
+    } else if (feature == 0x83 && function == 0xB5 && reportID == longReport) {
+        int slot = bolt ? params[0] - 0x50 : params[0] - 0x20 + 1;
+        uint16_t pid = bolt ? ((uint16_t)params[3] << 8) | params[2] : be16(params + 3);
+        os_log_info(OS_LOG_DEFAULT, "Receiver slot %{public}d: product %{public}04x, flags %{public}02x",
+                    slot, pid, params[1]);
+        if (slot >= 1 && slot <= 6 && modelName(pid)) {
+            Mouse *mouse = &mice[slot];
+            if (!bolt && mouse->linkReported && mouse->pid == pid) return;
+            BOOL online = !bolt || (params[1] & 0x40) == 0;
+            [self recordSlot:(unsigned)slot pid:pid online:online fromLink:NO];
+        }
+    } else if (feature == 0x8F) {
+        os_log_info(OS_LOG_DEFAULT, "Receiver HID++ error for %{public}02x/%{public}02x: %{public}02x",
+                    function, params[0], params[1]);
+    }
+}
+
 - (void)readReport:(const uint8_t *)bytes length:(CFIndex)length reportID:(uint32_t)reportID {
     if (reportID == 0 && length > 0) reportID = bytes[0];
     if (reportID != shortReport && reportID != longReport) return;
-    uint8_t normalized[20];
+    // Some HID transports omit the report ID from the payload.
     CFIndex expected = reportID == shortReport ? 7 : 20;
-    if (length == expected - 1) {
-        normalized[0] = (uint8_t)reportID;
-        memcpy(normalized + 1, bytes, (size_t)length);
-        bytes = normalized;
-        length++;
-    }
-    if (length != expected || bytes[0] != reportID) return;
+    if (length == expected) {
+        if (bytes[0] != reportID) return;
+        bytes++;
+    } else if (length != expected - 1) return;
 
-    uint8_t address = bytes[1], feature = bytes[2], function = bytes[3];
-    const uint8_t *params = bytes + 4;
+    uint8_t address = bytes[0], feature = bytes[1], function = bytes[2];
+    const uint8_t *params = bytes + 3;
     if (receiver && address == host) {
-        if (feature == 0x81 && function == 0) {
-            if (params[1] & 1) {
-                if (!notificationsEnabled) {
-                    notificationsEnabled = true;
-                    os_log_info(OS_LOG_DEFAULT, "%{public}s receiver wireless notifications already enabled",
-                                bolt ? "Bolt" : "Unifying");
-                    if (pairingCount < 0) [self requestReceiverState];
-                    else [self announceSlots];
-                }
-            } else {
-                [self send:shortReport to:host feature:0x80 function:0
-                       p0:params[0] p1:params[1] | 1 p2:params[2]];
-            }
-        } else if (feature == 0x80 && function == 0) {
-            if (!notificationsEnabled) {
-                notificationsEnabled = true;
-                os_log(OS_LOG_DEFAULT, "Enabled wireless notifications on %{public}s receiver",
-                       bolt ? "Bolt" : "Unifying");
-                if (pairingCount < 0) [self requestReceiverState];
-                else [self announceSlots];
-            }
-        } else if (feature == 0x81 && function == 0x02) {
-            bool hadCount = pairingCount >= 0;
-            pairingCount = params[1];
-            if (!hadCount) {
-                os_log(OS_LOG_DEFAULT, "%{public}s receiver reports %{public}ld paired device(s)",
-                       bolt ? "Bolt" : "Unifying", (long)pairingCount);
-                [self.owner updateStatus];
-            }
-            if (notificationsEnabled) [self announceSlots];
-        } else if (feature == 0x83 && function == 0xB5 && length == 20) {
-            int slot = bolt ? params[0] - 0x50 : params[0] - 0x20 + 1;
-            uint16_t pid = bolt ? ((uint16_t)params[3] << 8) | params[2] : be16(params + 3);
-            os_log_info(OS_LOG_DEFAULT, "Receiver slot %{public}d: product %{public}04x, flags %{public}02x",
-                        slot, pid, params[1]);
-            if (slot >= 1 && slot <= 6 && isMaster(pid)) {
-                Mouse *mouse = &mice[slot];
-                if (!bolt && mouse->linkReported && mouse->pid == pid) return;
-                BOOL online = !bolt || (params[1] & 0x40) == 0;
-                [self recordSlot:(unsigned)slot pid:pid online:online fromLink:NO];
-            }
-        } else if (feature == 0x8F) {
-            os_log_info(OS_LOG_DEFAULT, "Receiver HID++ error for %{public}02x/%{public}02x: %{public}02x",
-                        function, params[0], params[1]);
-        }
+        [self receiverFeature:feature function:function params:params reportID:reportID];
         return;
     }
 
@@ -418,10 +413,8 @@ static void inputReport(void *context, IOReturn result, __unused void *sender, _
     }
 
     if (mouse->wirelessStatus && feature == mouse->wirelessStatus && function == 0 && params[0] == 1) {
-        mouse->online = isMaster(mouse->pid);
-        mouse->gesture = (Gesture){0};
-        [self startButtonSyncForSlot:slot];
-        [self startWheelSyncForSlot:slot];
+        mouse->online = modelName(mouse->pid) != nil;
+        [self probe:slot];
         return;
     }
     if (feature == mouse->controls && mouse->divertRequested &&
@@ -436,44 +429,15 @@ static void inputReport(void *context, IOReturn result, __unused void *sender, _
         else if (mouse->buttonSync) [self requestButtonStateForSlot:slot];
         return;
     }
-    if (feature < 0x40 && isMaster(mouse->pid) && !mouse->active && !mouse->buttonSync) {
+    if (!mouse->active && !mouse->buttonSync && feature < 0x40 && modelName(mouse->pid)) {
         mouse->online = true;
         [self probe:slot];
     }
     if (feature == mouse->wheel) {
-        if (function == softwareID && mouse->wheelSync && !mouse->wheelCapabilitiesKnown) {
-            mouse->wheelCapabilitiesKnown = true;
-            mouse->canReverseWheel = (params[1] & wheelCanInvert) != 0;
-            if (mouse->canReverseWheel) [self requestWheelStateForSlot:slot];
-            else mouse->wheelSync = 0;
-        } else if (mouse->canReverseWheel &&
-                   (function == (0x10 | softwareID) || function == (0x20 | softwareID))) {
-            mouse->wheelDirectionKnown = (params[0] & wheelDiverted) == 0;
-            mouse->wheelReversed = (params[0] & wheelInverted) != 0;
-            [self.owner updateStatus];
-
-            NSNumber *selection = [NSUserDefaults.standardUserDefaults objectForKey:reverseScrollKey];
-            if (!selection || !mouse->wheelDirectionKnown || selection.boolValue == mouse->wheelReversed) {
-                mouse->wheelSync = 0;
-            } else if (function == (0x10 | softwareID) && mouse->wheelSync) {
-                // Change only inversion and preserve the rest of the wheel mode.
-                uint8_t mode = params[0] ^ wheelInverted;
-                [self send:longReport to:address feature:mouse->wheel function:0x20 | softwareID
-                       p0:mode p1:params[1] p2:params[2]];
-            }
-            if (function == (0x20 | softwareID)) {
-                os_log(OS_LOG_DEFAULT, "Vertical wheel inversion %{public}s at HID++ address %{public}u",
-                       mouse->wheelReversed ? "on" : "off", address);
-                // A write from a previous toggle can arrive after a newer read.
-                if (!mouse->wheelSync && selection && mouse->wheelDirectionKnown &&
-                    selection.boolValue != mouse->wheelReversed) [self startWheelSyncForSlot:slot];
-            }
-        }
+        [self handleWheelFunction:function params:params slot:slot];
         return;
     }
-    if (feature != mouse->controls || !mouse->divertRequested) return;
-
-    if (length != 20) return;
+    if (feature != mouse->controls || !mouse->divertRequested || reportID != longReport) return;
     if (function == 0) {
         bool pressed = false;
         for (unsigned offset = 0; offset < 8; offset += 2) {
@@ -631,10 +595,10 @@ static void deviceRemoved(void *context, __unused IOReturn result, __unused void
 }
 
 - (void)toggleScrollDirection {
-    [NSUserDefaults.standardUserDefaults setBool:[self scrollDirectionState] != NSControlStateValueOn
-                                          forKey:reverseScrollKey];
+    BOOL reverse = [self scrollDirectionState] != NSControlStateValueOn;
+    [NSUserDefaults.standardUserDefaults setBool:reverse forKey:reverseScrollKey];
+    self.scrollButton.state = reverse ? NSControlStateValueOn : NSControlStateValueOff;
     for (Link *link in self.links) [link refreshWheelDirections];
-    [self refreshSettingsControls];
 }
 
 - (void)requestPermissions {
@@ -653,10 +617,7 @@ static void deviceRemoved(void *context, __unused IOReturn result, __unused void
     } else {
         [service registerAndReturnError:&error];
     }
-    if (error) {
-        NSAlert *alert = [NSAlert alertWithError:error];
-        [alert runModal];
-    }
+    if (error) [[NSAlert alertWithError:error] runModal];
     [self refreshSettingsControls];
 }
 
@@ -670,8 +631,8 @@ static void deviceRemoved(void *context, __unused IOReturn result, __unused void
         NSMutableSet<NSString *> *connected = [NSMutableSet set];
         for (unsigned slot = 0; slot <= 6; slot++) {
             Mouse *mouse = &link->mice[slot];
-            if (!isMaster(mouse->pid)) continue;
             NSString *name = modelName(mouse->pid);
+            if (!name) continue;
             [models addObject:name];
             if (mouse->active) [connected addObject:name];
         }
@@ -694,7 +655,6 @@ static void deviceRemoved(void *context, __unused IOReturn result, __unused void
 
 - (void)refreshSettingsControls {
     if (!self.settings) return;
-    self.scrollButton.state = [self scrollDirectionState];
     SMAppServiceStatus loginStatus = SMAppService.mainAppService.status;
     self.loginButton.state = loginStatus == SMAppServiceStatusEnabled ? NSControlStateValueOn : NSControlStateValueOff;
     self.permissionsButton.hidden = CGPreflightPostEventAccess() &&
@@ -706,8 +666,7 @@ static void deviceRemoved(void *context, __unused IOReturn result, __unused void
     long usagePage = numberProperty(device, CFSTR(kIOHIDPrimaryUsagePageKey));
     bool vendorInterface = usagePage == 0xFF00 || usagePage == 0xFF43;
     bool receiver = pid == 0xC52B || pid == 0xC532 || pid == 0xC548;
-    if (receiver && !vendorInterface) return;
-    if (!receiver && !isMaster(pid)) return;
+    if (receiver ? !vendorInterface : !modelName(pid)) return;
     if (numberProperty(device, CFSTR(kIOHIDMaxOutputReportSizeKey)) < 20 ||
         numberProperty(device, CFSTR(kIOHIDMaxInputReportSizeKey)) > 64) return;
     for (Link *link in self.links) {
@@ -728,8 +687,7 @@ static void deviceRemoved(void *context, __unused IOReturn result, __unused void
     if (!receiver) link->mice[0] = (Mouse){.pid = pid, .online = true};
     os_log(OS_LOG_DEFAULT, "Opened HID interface %{public}04x", pid);
     [self.links addObject:link];
-    IOHIDDeviceRegisterInputReportCallback(device, link->input, sizeof(link->input), inputReport, (__bridge void *)link);
-    [link refresh];
+    [link start];
     [self updateStatus];
 }
 

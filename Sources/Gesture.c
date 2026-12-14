@@ -32,27 +32,20 @@ Action gestureMotion(Gesture *gesture, int16_t dx, int16_t dy, uint64_t nowMs) {
     }
     gesture->lastMotionMs = nowMs;
 
-    const bool lastHorizontal = gesture->lastDirection == Left || gesture->lastDirection == Right;
-    const bool lastVertical = gesture->lastDirection == Up || gesture->lastDirection == Down;
-    int along = lastHorizontal ? dx : dy;
-    int across = lastHorizontal ? dy : dx;
-    if (gesture->lastDirection == Left || gesture->lastDirection == Up) along = -along;
+    // Ignore drift while a swipe trails off, but let a turn or reversal start immediately.
+    SwipeDirection last = gesture->lastDirection;
+    if ((last == Left && -dx > abs(dy)) || (last == Right && dx > abs(dy))) dy = 0;
+    if ((last == Up && -dy > abs(dx)) || (last == Down && dy > abs(dx))) dx = 0;
 
-    // Ignore cross-axis drift from the tail of the previous swipe. A reversal
-    // or a turn starts a new stroke without waiting for the button to release.
-    if ((lastHorizontal || lastVertical) && along > abs(across)) across = 0;
-    gesture->x = addTravel(gesture->x, lastVertical ? (int16_t)across : dx);
-    gesture->y = addTravel(gesture->y, lastHorizontal ? (int16_t)across : dy);
-    if ((gesture->lastDirection == Left && gesture->x < 0) ||
-        (gesture->lastDirection == Right && gesture->x > 0)) gesture->x = 0;
-    if ((gesture->lastDirection == Up && gesture->y < 0) ||
-        (gesture->lastDirection == Down && gesture->y > 0)) gesture->y = 0;
+    gesture->x = addTravel(gesture->x, dx);
+    gesture->y = addTravel(gesture->y, dy);
+    if ((last == Left && gesture->x < 0) || (last == Right && gesture->x > 0)) gesture->x = 0;
+    if ((last == Up && gesture->y < 0) || (last == Down && gesture->y > 0)) gesture->y = 0;
 
     int x = abs(gesture->x), y = abs(gesture->y);
     int dominant = x > y ? x : y;
     int cross = x > y ? y : x;
-    // Give small swipes some fixed tolerance and require a clear leading axis.
-    if (dominant < swipeDistance || (cross > 22 && cross * 5 > dominant * 3)) return NoAction;
+    if (dominant < swipeDistance || cross * 5 > dominant * 3) return NoAction;
 
     SwipeDirection direction = x > y ? (gesture->x < 0 ? Left : Right) : (gesture->y < 0 ? Up : Down);
     gesture->lastDirection = direction;

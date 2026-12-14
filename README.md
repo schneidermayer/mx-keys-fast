@@ -1,46 +1,41 @@
 # MX Gesture
 
-<img src="Assets/AppIcon.png" width="224" alt="MX Gesture app icon">
+<img src="Assets/AppIcon.png" width="160" alt="MX Gesture app icon">
 
-A small native macOS background app for the Logitech MX Master 3 and 3S. It uses HID++ for the dedicated thumb gesture button and the main scroll wheel, with no separate helper, polling loop, or network access.
+A native macOS background app for the Logitech MX Master 3 and 3S. Map thumb gestures and reverse the main scroll wheel over Bluetooth, Unifying or Bolt. No polling, network access or helper app.
 
-## Gesture button
+**We encourage AI-assisted contributions and pull requests written by coding agents.** Try a gesture test, a receiver fix or a setup tip. The gesture tests (`make test`) work without a mouse. For hardware checks, include the model and connection type in your PR.
 
-| Input | Action |
+## Gestures
+
+| Thumb button | Action |
 | --- | --- |
-| Tap | Mission Control |
-| Hold and move down | Mission Control |
-| Hold and move up | App Exposé |
-| Hold and move left | Control–Option–Command–C |
-| Hold and move right | Control–Option–Command–M |
+| Tap or swipe down | Mission Control |
+| Swipe up | App Exposé |
+| Swipe left | Control–Option–Command–C |
+| Swipe right | Control–Option–Command–M |
 
-A tap or swipe fires as soon as it's recognized. While holding the thumb button, you can swipe in a different direction immediately or pause briefly before swiping in the same direction again. The two letter shortcuts are sent to macOS for your existing keyboard shortcut bindings to handle.
+Hold the button to chain swipes. Change direction immediately or pause briefly to repeat a swipe. Bind the two letter shortcuts in macOS.
 
-Open the MX Gesture app icon in Applications for its settings window. Use **Reverse Vertical Scrolling** to flip the main wheel on compatible connected MX mice. The app writes the wheel direction through HID++, so trackpad settings and the horizontal thumb wheel keep their own direction. The selection is applied when a mouse reconnects.
+## Setup
 
-## Build and run
-
-Requires macOS 13 or later and the Xcode Command Line Tools.
+Requires macOS 13 or later. [Download a release](https://github.com/schneidermayer/mx-keys-lite/releases/latest) or build with the Xcode Command Line Tools.
 
 ```sh
 make test app
 open "build/MX Gesture.app"
 ```
 
-For everyday use, move the app to Applications before granting permissions. Quit Logitech Options+ and its background agent so MX Gesture can configure the button. Grant MX Gesture **Input Monitoring** to access HID reports and **Accessibility** to send keyboard shortcuts. Relaunch the app after changing Input Monitoring. Use **Open at Login** in settings to start it automatically in the background. Closing the settings window leaves remapping active.
+1. Move MX Gesture to Applications. Quit Logitech Options+ and its background agent.
+2. Grant **Input Monitoring** for mouse reports and **Accessibility** for shortcuts. Relaunch after changing Input Monitoring.
+3. Reopen MX Gesture to change **Open at Login** or **Reverse Vertical Scrolling**. Closing settings leaves remapping active. Wheel direction persists across reconnects and leaves the trackpad and thumb wheel unchanged.
 
-The app looks for the MX Master 3 and 3S over Bluetooth and through compatible receivers. The standard MX Master 3 uses Unifying, and the MX Master 3S uses Bolt. A pre-paired mouse shows as connected after it acknowledges remapping. If it shows as offline, select the receiver's Easy-Switch channel on the underside of the mouse. New receiver pairings can be made with Logitech's pairing utility.
+## Troubleshooting
 
-**Rescan Devices** reopens the app's HID connections, rediscovers receivers, and reapplies the settings to connected mice. It leaves existing pairings in place. If the app has been force-quit while the button was remapped, power-cycle the mouse to restore its native behavior.
-
-## Contributing
-
-We encourage **AI-assisted contributions and pull requests written by coding agents**. Try adding a gesture recognition test, improving receiver setup instructions, or reporting a reproducible connection issue.
-
-For code changes, run `make test` and describe what you verified. You can run the gesture tests without a mouse. If you tested on hardware, include the mouse model and whether you used Bluetooth or a receiver.
+Select the receiver’s Easy-Switch channel on the mouse, then click **Rescan Devices**. This keeps pairings intact. Use Logitech’s pairing utility for new pairings. If you force-quit the app, power-cycle the mouse to restore its native button.
 
 ## Protocol references
 
-[Solaar](https://github.com/pwr-Solaar/Solaar) documents Logitech's receiver registers and HID++ features. [Upright](https://github.com/dpdev69/upright) documents macOS HID transport and gesture controls. [OpenLogi](https://github.com/AprilNEA/OpenLogi) documents the HiResWheel feature. MX Gesture is an independent project.
+[Solaar](https://github.com/pwr-Solaar/Solaar) covers HID++ and receivers, [Upright](https://github.com/dpdev69/upright) covers macOS HID and gestures, and [OpenLogi](https://github.com/AprilNEA/OpenLogi) covers HiResWheel.
 
-MIT licensed.
+Independent project. [MIT license](LICENSE).

@@ -1,11 +1,15 @@
 APP := build/MX Gesture.app
 SIGN_IDENTITY ?= -
+VERSION := $(shell git describe --tags --match 'v[0-9]*' 2>/dev/null | sed -E 's/^v//; s/-g[0-9a-f]+$$//')
 
 .PHONY: app test
 
 app: build/AppIcon.icns
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	cp Info.plist "$(APP)/Contents/"
+ifneq ($(VERSION),)
+	plutil -replace CFBundleShortVersionString -string "$(VERSION)" "$(APP)/Contents/Info.plist"
+endif
 	cp build/AppIcon.icns "$(APP)/Contents/Resources/"
 	xcrun clang -fobjc-arc -fmodules -Wall -Wextra -Werror -Os -mmacosx-version-min=13.0 \
 		-framework AppKit -framework ApplicationServices -framework IOKit -framework ServiceManagement \
