@@ -33,6 +33,12 @@ The app looks for the MX Master 3 and 3S over Bluetooth and through compatible r
 
 **Rescan Devices** reopens the app's HID connections, rediscovers receivers, and reapplies the settings to connected mice. It leaves existing pairings in place. If the app has been force-quit while the button was remapped, power-cycle the mouse to restore its native behavior.
 
+## Contributing
+
+We encourage **AI-assisted contributions and pull requests written by coding agents**. Try adding a gesture recognition test, improving receiver setup instructions, or reporting a reproducible connection issue.
+
+For code changes, run `make test` and describe what you verified. You can run the gesture tests without a mouse. If you tested on hardware, include the mouse model and whether you used Bluetooth or a receiver.
+
 ## Protocol references
 
 [Solaar](https://github.com/pwr-Solaar/Solaar) documents Logitech's receiver registers and HID++ features. [Upright](https://github.com/dpdev69/upright) documents macOS HID transport and gesture controls. [OpenLogi](https://github.com/AprilNEA/OpenLogi) documents the HiResWheel feature. MX Gesture is an independent project.
