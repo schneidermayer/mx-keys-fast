@@ -3,7 +3,7 @@ INSTALLED := $(HOME)/Applications/MX Gesture.app
 SIGN_IDENTITY ?= -
 VERSION := $(shell git describe --tags --long --match 'v[0-9]*' 2>/dev/null | sed -E 's/^v//; s/-g[0-9a-f]+$$//')
 
-.PHONY: app install test
+.PHONY: app install test stress
 
 app: build/AppIcon.icns
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
@@ -42,3 +42,8 @@ test:
 	mkdir -p build
 	xcrun clang -Wall -Wextra -Werror -I Sources Sources/Gesture.c Tests/GestureTest.c -o build/gesture-test
 	./build/gesture-test
+
+stress:
+	mkdir -p build
+	xcrun clang -O2 -Wall -Wextra -Werror -I Sources Sources/Gesture.c Tests/GestureStress.c -o build/gesture-stress
+	./build/gesture-stress

@@ -31,12 +31,13 @@ make test install
 
 ## Performance
 
-Event-driven IOKit HID++ listener with zero polling, no network access, and no background helper agent. Measured at idle on an Apple M3 Max:
+Event-driven IOKit HID++ listener with zero polling, no network access, and no background helper agent. Measured on an Apple M3 Max (reproduce HID stress with `make stress`):
 
 | Metric | MX Gesture (`mx-keys-fast`) | Notes |
 | --- | --- | --- |
 | Memory footprint (idle) | **9.4 MiB** (1 process) | `footprint` physical footprint |
 | CPU / GPU (idle) | **0.0% CPU · 0 ms GPU** | Event-driven HID callback, no window open |
+| HID stress (100,000 reports) | **0.52 ms** (**5.2 ns/report**) | `make stress`, 2,000 gesture actions, **0 heap allocations** |
 | Startup | **94 ms** | Launch to active background HID listener |
 | Disk space (app bundle) | **0.7 MiB** (716 KiB) | `du -sk` on `MX Gesture.app` |
 
