@@ -35,9 +35,9 @@ Event-driven IOKit HID++ listener with zero polling, no network access, and no b
 
 | Metric | MX Gesture (`mx-keys-fast`) | Notes |
 | --- | --- | --- |
-| Memory footprint (idle) | **9.5 MiB** (peak 10 MiB) | `footprint` physical footprint |
+| Memory footprint (idle) | **9.4 MiB** (1 process) | `footprint` physical footprint |
 | CPU / GPU (idle) | **0.0% CPU · 0 ms GPU** | Event-driven HID callback, no window open |
-| Startup | **< 50 ms** | Launch to active HID listener |
+| Startup | **94 ms** | Launch to active background HID listener |
 | Disk space (app bundle) | **0.7 MiB** (716 KiB) | `du -sk` on `MX Gesture.app` |
 
 ![MX Gesture footprint, startup, and disk usage](docs/performance.svg)

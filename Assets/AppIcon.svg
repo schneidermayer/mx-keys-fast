@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x2="0%" y2="100%">
+      <stop stop-color="#1b2022"/>
+      <stop offset="1" stop-color="#0f1213"/>
+    </linearGradient>
+    <linearGradient id="jade" x2="0%" y2="100%">
+      <stop stop-color="#2ee098"/>
+      <stop offset="1" stop-color="#009662"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="35%" y2="100%">
+      <stop stop-color="#5be3b5" stop-opacity=".35"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".4"/>
+    </linearGradient>
+    <path id="tile" d="M95 25H161C210 25 231 46 231 95V161C231 210 210 231 161 231H95C46 231 25 210 25 161V95C25 46 46 25 95 25Z"/>
+    <path id="plus" d="M114 68H142A12 12 0 0 1 154 80V102H176A12 12 0 0 1 188 114V142A12 12 0 0 1 176 154H154V176A12 12 0 0 1 142 188H114A12 12 0 0 1 102 176V154H80A12 12 0 0 1 68 142V114A12 12 0 0 1 80 102H102V80A12 12 0 0 1 114 68Z"/>
+  </defs>
+
+  <use href="#tile" y="2" fill="#000" opacity=".22"/>
+  <use href="#tile" fill="url(#bg)" stroke="url(#rim)" stroke-width="2"/>
+  <circle cx="128" cy="128" r="82" fill="none" stroke="#20c580" stroke-opacity=".18" stroke-width="2"/>
+  <use href="#plus" y="3" fill="#000" opacity=".45"/>
+  <use href="#plus" fill="url(#jade)"/>
+</svg>
