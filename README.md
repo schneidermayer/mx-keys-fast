@@ -4,6 +4,8 @@
 
 A native macOS background app for the Logitech MX Master 3 and 3S. Map thumb gestures and reverse the main scroll wheel over Bluetooth, Unifying or Bolt. No polling, network access or helper app.
 
+<img src="docs/settings.png" width="440" alt="MX Gesture settings window">
+
 **We encourage AI-assisted contributions and pull requests written by coding agents.** Try a gesture test, a receiver fix or a setup tip. The gesture tests (`make test`) work without a mouse. For hardware checks, include the model and connection type in your PR.
 
 ## Gestures
