@@ -19,16 +19,28 @@ Hold the button to chain swipes. Change direction immediately or pause briefly t
 
 ## Setup
 
-Requires macOS 13 or later. [Download a release](https://github.com/schneidermayer/mx-keys-lite/releases/latest) or build with the Xcode Command Line Tools.
+Requires macOS 13 or later. [Download a release](https://github.com/schneidermayer/mx-keys-fast/releases/latest) or build with the Xcode Command Line Tools.
 
 ```sh
-make test app
-open "build/MX Gesture.app"
+make test install
 ```
 
 1. Move MX Gesture to Applications. Quit Logitech Options+ and its background agent.
 2. Grant **Input Monitoring** for mouse reports and **Accessibility** for shortcuts. Relaunch after changing Input Monitoring.
 3. Reopen MX Gesture to change **Open at Login** or **Reverse Vertical Scrolling**. Closing settings leaves remapping active. Wheel direction persists across reconnects and leaves the trackpad and thumb wheel unchanged.
+
+## Performance
+
+Event-driven IOKit HID++ listener with zero polling, no network access, and no background helper agent. Measured at idle on an Apple M3 Max:
+
+| Metric | MX Gesture (`mx-keys-fast`) | Notes |
+| --- | --- | --- |
+| Memory footprint (idle) | **9.5 MiB** (peak 10 MiB) | `footprint` physical footprint |
+| CPU / GPU (idle) | **0.0% CPU · 0 ms GPU** | Event-driven HID callback, no window open |
+| Startup | **< 50 ms** | Launch to active HID listener |
+| Disk space (app bundle) | **0.7 MiB** (716 KiB) | `du -sk` on `MX Gesture.app` |
+
+![MX Gesture footprint, startup, and disk usage](docs/performance.svg)
 
 ## Troubleshooting
 

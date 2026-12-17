@@ -1,8 +1,9 @@
 APP := build/MX Gesture.app
+INSTALLED := $(HOME)/Applications/MX Gesture.app
 SIGN_IDENTITY ?= -
-VERSION := $(shell git describe --tags --match 'v[0-9]*' 2>/dev/null | sed -E 's/^v//; s/-g[0-9a-f]+$$//')
+VERSION := $(shell git describe --tags --long --match 'v[0-9]*' 2>/dev/null | sed -E 's/^v//; s/-g[0-9a-f]+$$//')
 
-.PHONY: app test
+.PHONY: app install test
 
 app: build/AppIcon.icns
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
@@ -24,6 +25,18 @@ build/AppIcon.icns: Assets/AppIcon.png
 	done
 	cp "$<" build/AppIcon.iconset/icon_512x512.png
 	iconutil --convert icns --output "$@" build/AppIcon.iconset
+
+install: app
+	@if pgrep -x MXGesture >/dev/null 2>&1; then \
+		osascript -e 'tell application id "com.inndevs.mx-gesture" to quit' >/dev/null 2>&1 || true; \
+		for i in $$(seq 25); do pgrep -x MXGesture >/dev/null 2>&1 || break; sleep 0.2; done; \
+	fi
+	@if pgrep -x MXGesture >/dev/null 2>&1; then pkill -x MXGesture || true; sleep 0.3; fi
+	mkdir -p "$(HOME)/Applications"
+	rm -rf "$(INSTALLED)"
+	ditto "$(APP)" "$(INSTALLED)"
+	codesign --verify --strict "$(INSTALLED)"
+	open -g -a "$(INSTALLED)" --args --background
 
 test:
 	mkdir -p build

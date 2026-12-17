@@ -540,7 +540,9 @@ static void deviceRemoved(void *context, __unused IOReturn result, __unused void
         self.permissionsButton = [NSButton buttonWithTitle:@"Grant Permissions…" target:self action:@selector(requestPermissions)];
         NSButton *rescan = [NSButton buttonWithTitle:@"Rescan Devices" target:self action:@selector(rescanDevices)];
         rescan.toolTip = @"Rediscover receivers and reapply settings to their paired mice.";
-        NSButton *quit = [NSButton buttonWithTitle:@"Quit MX Gesture" target:NSApp action:@selector(terminate:)];
+        NSString *version = NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"];
+        NSString *quitTitle = version.length ? [NSString stringWithFormat:@"Quit MX Gesture %@", version] : @"Quit MX Gesture";
+        NSButton *quit = [NSButton buttonWithTitle:quitTitle target:NSApp action:@selector(terminate:)];
         NSStackView *buttons = [NSStackView stackViewWithViews:@[rescan, quit]];
         buttons.spacing = 10;
 
