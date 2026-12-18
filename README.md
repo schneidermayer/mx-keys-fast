@@ -23,6 +23,8 @@ Hold the button to chain swipes. Change direction immediately or pause briefly t
 
 Requires macOS 13 or later. [Download a release](https://github.com/schneidermayer/mx-keys-fast/releases/latest) or build with the Xcode Command Line Tools.
 
+Ad hoc builds can lose shortcut permissions after each rebuild. If you have a signing certificate, run `git config --local mxgesture.signIdentity "Developer ID Application: Your Name (TEAMID)"` before building. The installer checks that updates preserve the installed app’s signing requirement.
+
 ```sh
 make test install
 ```

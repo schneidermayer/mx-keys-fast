@@ -1,6 +1,6 @@
 APP := build/MX Gesture.app
 INSTALLED := $(HOME)/Applications/MX Gesture.app
-SIGN_IDENTITY ?= -
+SIGN_IDENTITY ?= $(shell git config --get mxgesture.signIdentity || echo -)
 VERSION := $(shell git describe --tags --long --match 'v[0-9]*' 2>/dev/null | sed -E 's/^v//; s/-g[0-9a-f]+$$//')
 
 .PHONY: app install test stress
@@ -27,6 +27,13 @@ build/AppIcon.icns: Assets/AppIcon.png
 	iconutil --convert icns --output "$@" build/AppIcon.iconset
 
 install: app
+	@requirement=$$(codesign -d -r- "$(INSTALLED)" 2>&1 | sed -n 's/^designated => //p'); \
+	if [ -n "$$requirement" ]; then \
+		codesign --verify -R="$$requirement" "$(APP)" || { \
+			echo "Signing identity changed. Check mxgesture.signIdentity before replacing the installed app."; \
+			exit 1; \
+		}; \
+	fi
 	@if pgrep -x MXGesture >/dev/null 2>&1; then \
 		osascript -e 'tell application id "com.inndevs.mx-gesture" to quit' >/dev/null 2>&1 || true; \
 		for i in $$(seq 25); do pgrep -x MXGesture >/dev/null 2>&1 || break; sleep 0.2; done; \
