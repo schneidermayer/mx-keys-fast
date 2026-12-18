@@ -1,7 +1,7 @@
 APP := build/MX Gesture.app
 INSTALLED := $(HOME)/Applications/MX Gesture.app
 SIGN_IDENTITY ?= $(shell git config --get mxgesture.signIdentity || echo -)
-VERSION := $(shell git describe --tags --long --match 'v[0-9]*' 2>/dev/null | sed -E 's/^v//; s/-g[0-9a-f]+$$//')
+VERSION := $(shell git describe --tags --long --match 'v[0-9]*' 2>/dev/null | sed -E 's/^v//; s/-g[0-9a-f]+$$//; s/-0$$//')
 
 .PHONY: app install test stress
 
@@ -12,7 +12,7 @@ ifneq ($(VERSION),)
 	plutil -replace CFBundleShortVersionString -string "$(VERSION)" "$(APP)/Contents/Info.plist"
 endif
 	cp build/AppIcon.icns "$(APP)/Contents/Resources/"
-	xcrun clang -fobjc-arc -fmodules -Wall -Wextra -Werror -Os -mmacosx-version-min=13.0 \
+	xcrun clang $(addprefix -arch ,$(ARCHS)) -fobjc-arc -fmodules -Wall -Wextra -Werror -Os -mmacosx-version-min=13.0 \
 		-framework AppKit -framework ApplicationServices -framework IOKit -framework ServiceManagement \
 		Sources/main.m Sources/Gesture.c -o "$(APP)/Contents/MacOS/MXGesture"
 	codesign --force --sign "$(SIGN_IDENTITY)" --options runtime "$(APP)"
